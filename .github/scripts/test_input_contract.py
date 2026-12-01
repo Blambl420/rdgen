@@ -32,7 +32,7 @@ class InputContractTests(unittest.TestCase):
                     schemas.append(keys)
         self.assertEqual(len(schemas), 1)
         data = fixture()
-        data.update(update_public_key='')
+        data.update(update_public_key='', **dict.fromkeys(NAMESPACE['THEME_FIELDS'], ''))
         self.assertEqual(set(data), schemas[0])
         self.assertEqual(set(validate(data)), schemas[0] | {'slug_appname'})
 

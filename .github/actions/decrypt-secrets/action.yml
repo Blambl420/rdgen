@@ -30,9 +30,17 @@ runs:
         
         FIELDS = set('server serverPort key apiServer custom uuid iconlink_url iconlink_uuid iconlink_file logolink_url logolink_uuid logolink_file privacylink_url privacylink_uuid privacylink_file appname genurl urlLink downloadLink delayFix rdgen xOffline removeNewVersionNotif compname androidappid filename'.split())
         
+        THEME_FIELDS = {'themeColor', 'themeMeColor', 'themeSurfaceDark', 'themeSurfaceLight'}
+        MANAGED_DEFAULT_PERMISSIONS = (
+            'access-mode', 'enable-keyboard', 'enable-clipboard', 'enable-file-transfer',
+            'enable-audio', 'enable-tunnel', 'enable-remote-restart',
+            'enable-record-session', 'enable-block-input', 'allow-remote-config-modification',
+            'enable-remote-printer', 'enable-camera', 'enable-terminal',
+        )
+
         def validate_inputs(values):
             # Accept known optional upstream fields and legacy generator ZIPs.
-            optional = {'slug_appname', 'update_public_key'}
+            optional = {'slug_appname', 'update_public_key'} | THEME_FIELDS
             if not isinstance(values, dict) or not FIELDS <= set(values) or set(values) - FIELDS - optional:
                 raise ValueError('Unexpected encrypted input fields; review RDGen contract')
             values = dict(values)
@@ -53,6 +61,10 @@ runs:
                     raise ValueError('Unsafe build-script character: ' + key)
                 if len(value) > (4 * 1024 * 1024 if key == 'custom' else 2048):
                     raise ValueError('Oversized build input: ' + key)
+            for key in THEME_FIELDS:
+                color = values.get(key, '')
+                if color and not re.fullmatch(r'#?[0-9a-fA-F]{6}', color):
+                    raise ValueError('Invalid theme color: ' + key)
             public_key = values.get('update_public_key', '')
             if public_key:
                 if re.fullmatch(r'[0-9a-fA-F]{64}', public_key):
@@ -76,6 +88,15 @@ runs:
             custom = json.loads(base64.b64decode(values['custom'], validate=True))
             if not isinstance(custom, dict):
                 raise ValueError('Custom configuration must be an object')
+            if THEME_FIELDS <= values.keys() and values['downloadLink'].startswith('https://rd.blambl.cz/'):
+                defaults = custom.get('default-settings')
+                overrides = custom.get('override-settings')
+                if not isinstance(defaults, dict) or not isinstance(overrides, dict):
+                    raise ValueError('Invalid managed settings maps')
+                for key in MANAGED_DEFAULT_PERMISSIONS:
+                    if key in overrides:
+                        defaults[key] = overrides.pop(key)
+                values['custom'] = base64.b64encode(json.dumps(custom).encode()).decode('ascii')
             return values
         
         import os
